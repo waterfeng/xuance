@@ -1,7 +1,7 @@
 dl_toolbox: "torch"  # The deep learning toolbox. Choices: "torch", "mindspore", "tensorflow"
 project_name: "XuanCe_Benchmark"
-logger: "tensorboard"  # Choices: "tensorboard", "wandb".
-wandb_user_name: "your_user_name"
+logger: "wandb"  # Choices: "tensorboard", "wandb".
+wandb_user_name: "zxfeng_dut"
 render: True
 render_mode: 'rgb_array' # Choices: 'human', 'rgb_array'.
 fps: 50  # The frames per second for the rendering videos in log file.

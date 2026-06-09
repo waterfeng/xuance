@@ -25,6 +25,8 @@ class PDQN_Agent(Agent):
                  config: Namespace,
                  envs: Gym_Env,
                  callback: Optional[BaseCallback] = None):
+        observation_space = config.observation_space
+        action_space = config.action_space
         super(PDQN_Agent, self).__init__(config, envs, observation_space, action_space, callback)
 
         self.start_greedy, self.end_greedy = config.start_greedy, config.end_greedy
@@ -187,19 +189,25 @@ class PDQN_Agent(Agent):
         return train_info
 
 
-    def test(self, env_fn, test_episodes):
-        test_envs = env_fn()
+    def test(self, test_episodes, test_envs=None, close_envs=True):
+        if test_envs is None:
+            # Fallback: create envs from config (legacy path)
+            from xuance.environment import make_envs
+            test_envs = make_envs(self.config)
+            close_envs = True
+
         episode_score = 0
         current_episode, current_step, scores, best_score = 0, 0, [], -np.inf
-        obs, _ = self.train_envs.reset()
+        obs, _ = test_envs.reset()
 
         while current_episode < test_episodes:
             disaction, conaction, con_actions = self.get_actions(obs)
             action = self.pad_action(disaction, conaction)
             action[1][disaction] = self.action_range[disaction] * (action[1][disaction] + 1) / 2. + self.action_low[
                 disaction]
-            (next_obs, steps), rewards, terminal, _ = self.train_envs.step(action)
-            self.train_envs.render("human")
+            (next_obs, steps), rewards, terminal, _ = test_envs.step(action)
+            if self.render:
+                test_envs.render("human")
 
             self.callback.on_test_step(envs=test_envs, policy=self.policy,
                                        disaction=disaction, conaction=conaction, con_actions=con_actions,
@@ -212,7 +220,7 @@ class PDQN_Agent(Agent):
             obs = deepcopy(next_obs)
             if terminal:
                 scores.append(episode_score)
-                obs, _ = self.train_envs.reset()
+                obs, _ = test_envs.reset()
                 current_episode += 1
                 if best_score < episode_score:
                     best_score = episode_score
@@ -231,7 +239,8 @@ class PDQN_Agent(Agent):
                                   current_step=current_step, current_episode=current_episode,
                                   scores=scores, best_score=best_score)
 
-        test_envs.close()
+        if close_envs:
+            test_envs.close()
 
         return scores
 

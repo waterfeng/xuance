@@ -64,23 +64,19 @@ class Learner(ABC):
 
     def save_model(self, model_path):
         if type(self.optimizer) is dict:
-            torch.save(
-                {
-                    'policy': self.policy.state_dict(),
-                    'optimizer': {k: v.state_dict() for k, v in self.optimizer.items()},
-                    'rng_state': torch.get_rng_state(),
-                    'cuda_rng_state': torch.cuda.get_rng_state_all(),
-                },
-                model_path)
+            optim_state = {k: v.state_dict() for k, v in self.optimizer.items()}
+        elif isinstance(self.optimizer, list):
+            optim_state = {str(i): opt.state_dict() for i, opt in enumerate(self.optimizer)}
         else:
-            torch.save(
-                {
-                    'policy': self.policy.state_dict(),
-                    'optimizer': self.optimizer.state_dict(),
-                    'rng_state': torch.get_rng_state(),
-                    'cuda_rng_state': torch.cuda.get_rng_state_all(),
-                },
-                model_path)
+            optim_state = self.optimizer.state_dict()
+        torch.save(
+            {
+                'policy': self.policy.state_dict(),
+                'optimizer': optim_state,
+                'rng_state': torch.get_rng_state(),
+                'cuda_rng_state': torch.cuda.get_rng_state_all(),
+            },
+            model_path)
         if self.distributed_training:
             self.save_snapshot()
 
@@ -117,9 +113,18 @@ class Learner(ABC):
             if type(self.optimizer) is dict:
                 for k, v in self.optimizer.items():
                     v.load_state_dict(checkpoint['optimizer'][k])
+            elif isinstance(self.optimizer, list):
+                for i, opt in enumerate(self.optimizer):
+                    opt.load_state_dict(checkpoint['optimizer'][str(i)])
             else:
                 self.optimizer.load_state_dict(checkpoint['optimizer'])
-            current_lr = self.optimizer.param_groups[0]['lr']
+            if isinstance(self.optimizer, list):
+                current_lr = self.optimizer[0].param_groups[0]['lr']
+            elif type(self.optimizer) is dict:
+                first_key = next(iter(self.optimizer))
+                current_lr = self.optimizer[first_key].param_groups[0]['lr']
+            else:
+                current_lr = self.optimizer.param_groups[0]['lr']
             self.learning_rate = current_lr
 
         if 'rng_state' in checkpoint:
